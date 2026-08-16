@@ -2,7 +2,7 @@ import { User } from "../models/user_models.js";
 import { Apiresponse } from "../utils/api-response.js";
 import { ApiError } from "../utils/api-error.js";
 import {asynchandler} from "../utils/async_handler.js"
-//import {generatetemporarytokens} from "../models/user_models.js"
+
 import { sendemail } from "../utils/mailgen.js";
 import {userverificationemailgen,forgetpasswordemailgen} from "../utils/mailgen.js"
 import jwt from "jsonwebtoken"
@@ -19,7 +19,7 @@ const generateAccessAndRefreshTokens=async(userId)=>{
   const accessToken= user.createAccesstoken()
    user.refreshTokens=refreshToken
  
-await user.save({validateBeforeSave:false})//code wait until SAve in DB
+await user.save({validateBeforeSave:false})
 
    return {accessToken,refreshToken};
 
@@ -49,12 +49,11 @@ const {email,username,password}=req.body
    throw new ApiError(400,"avatar is not received")
 
   }
-  /*const uploaded=await uploadOnCloudinary(file.path);
-  console.log(uploaded);
+  
 
  
 */
-//ab file hai toh uskaa buffer hoga multer se file.buffer pass krdena cloudinary pe
+
 const result=await uploadBufferToCloudinary(file.buffer,"avatars")
 const avatarUrl=result.secure_url;
 
@@ -71,22 +70,17 @@ const user=await User.create({
 })
 
 
-/*
-User.create({})
-simply combined hai 
-const user=new User({......})
-await user.Save();
 
 
- */
-//genertae temporarytoken
+
+ 
+
 const {unhashedtoken,hashedtoken,tokenexpiry}=user.generatetemporarytokens();//i was doing mistake here
-// glti yeh ti ki maine yeh joh generatetemporary tokens hai inko bhi import kr rha ta
-// but yeh directly user. krke use kr skte hai as they are methods provided to each user
+
 
 user.emailverificationtoken=hashedtoken
 user.emailverificationexpiry=tokenexpiry
-// 
+
 await user.save({validateBeforeSave:false})
 
 await sendemail({
@@ -115,37 +109,32 @@ return res.status(200)
 
 const login=asynchandler(async(req,res)=>{
 
-//step1 take data from the user
+
 const{email,password,username}=req.body
 if(!email &&!username){
    throw new ApiError(400,"email and username are required",[])
 }
-//now if provided correct emial and username
-/**
-check the database whether the user exist or not 
+ 
 
 
 
- */
-// i havr to find on the basis of email
+
 const existuser=await User.findOne({email})
 if(!existuser){
 throw new ApiError(404,"User does not exist , Please register",[])
 }
 const isMatch=await existuser.isPasswordCorrect(password);// the function i called voh ek promise return krega
-// so used await  Promise<True,False> await unwrap krega usko
+
 if(!isMatch){
    throw new ApiError(400,"Password is wrong , Please enter correct password",[])
 }
-//if it get matched i have to genrate Accesstoken and refreshTOken
-const {accessToken,refreshToken}=await generateAccessAndRefreshTokens(existuser._id)// becuase the function is async its return a promise
-/**
-Promise<{ accessToken: string, refreshToken: string }> 
-to get the resolved value we use await
+
+const {accessToken,refreshToken}=await generateAccessAndRefreshTokens(existuser._id)
+
 
 
  */
-//now we have to send back to user
+
 const LoggedIn=await User.findById(existuser._id).select(
    " -password -emailverificationtoken -emialverificationexpiry -refreshTokens")
    const options={
@@ -162,8 +151,7 @@ refreshtoken:refreshToken,
 
 
 },"Successfully logged in"))
-//i am also sending token in response so in app we can get them
-//now i have to send these token to user through cookies
+
 
 
 
@@ -173,12 +161,12 @@ const LogOut=asynchandler(async(req,res)=>{
   const id =req.user._id
   await User.findByIdAndUpdate(id,{
    $unset:{
-      refreshTokens:""// refreshtoken ko empty kr diya
+      refreshTokens:""
    }
  },{
    new:true
  })
-//clear all the traces
+
 const options={
    httpOnly:true,
    secure:true
@@ -191,8 +179,7 @@ json(new Apiresponse(200,{},"Logout successfull"))
 })
 
 const CurrentUser=asynchandler(async(req,res)=>{
-//we have JWT to verify the req 
-//that is also adding the req.user=user
+
 return res.status(200)
 .json( new Apiresponse(200,req.user,"User data is"))
 
@@ -205,17 +192,16 @@ const ChangePassword=asynchandler(async(req,res)=>{
 
    }
    const user=await User.findById(req.user._id)
-   //we have to compare the whole password first
+  
    const IsCorrectPass=await user.isPasswordCorrect(oldPassword)
    if(!IsCorrectPass){
       throw new ApiError(400,"Old Password is Incorrect",[])
 
    }
-   //but if is correct
-   //so
+  
    user.password=newPassword
    await user.save({validateBeforeSave:false})
-   //now i have to send a response to the user
+  
    return res.status(200)
    .json(new Apiresponse(200,`Password Successfully Changed from ${oldPassword} to ${newPassword}`));
   
@@ -237,14 +223,8 @@ if(!user){
    console.log(user)
    throw new ApiError(400,"Verification token does not match ")
 }
-/**
-You don’t need user id first.
 
-👉 The token itself identifies the user. 
-
-
- */
-user.emailverificationtoken=undefined//why undefined becuase this means filed does not exist
+user.emailverificationtoken=undefined
 
 user.emailverificationexpiry=undefined
 user.isEmailverified=true
@@ -289,15 +269,14 @@ try {
  if(!user){
    throw new ApiError(401,"hew");
  }
- //now i have to check ki joh token aaya hai voh joh DB mai hai match krte hai ki nhi
+
  if(incomingRefreshToken!==user.refreshTokens)
    {
       throw new ApiError(401,"Unauthorized Access");
   }
-//if agr match kr gya toh accesstoken geenrate krenge
+
 const {accessToken,refreshToken:newRefreshToken}=await generateAccessAndRefreshTokens(user._id)
-//now ii have to send this token to suer
-// so in the form of cookie
+
 const options={
    httpOnly:true,
    secure:true
@@ -321,7 +300,7 @@ const forgotPasswordRequest=asynchandler(async(req,res)=>{
       throw new ApiError(404,"User does not exist")
 
    }
-   // agr exsit krta hai toh hme ek link bhejna hoga email pe 
+
    const {hashedtoken,unhashedtoken,tokenexpiry}=user.generatetemporarytokens()
    user.forgotPasswordtoken=hashedtoken
    user.forgotPasswordExpiry=tokenexpiry
@@ -337,25 +316,7 @@ const forgotPasswordRequest=asynchandler(async(req,res)=>{
    return res.status(200)
    .json(new Apiresponse(200,"Password recovery Email is send to your email"))
 })
-/*const resetPassword=asynchandler(async(req,res)=>{
-   const {resetToken}=req.params
-   const {newpassword}=req.body
-   
-   let hashedToken=crypto.createHash("sha256")
-   .update(resetToken)
-   .digest("hex")
-   const user=await User.findOne({forgotPasswordtoken:hashedToken,forgotPasswordExpiry:{$gt:Date.now()}})
-   if(!user){
-      throw new ApiError(401,"User does not exist")
-   }
-user.password=newpassword
-user.forgetPasswordtoken=undefined
-user.forgotPasswordExpiry=undefined
-await user.save({validateBeforeSave:false})
-return res.status(200)
-.json(new Apiresponse(200,{},"Password reset Successfylly"))
-})
-*/
+
 const resetPassword = asynchandler(async (req, res) => {
    const { resetToken } = req.params;
    const { newPassword } = req.body;
