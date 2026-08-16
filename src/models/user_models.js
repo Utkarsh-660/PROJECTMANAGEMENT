@@ -4,17 +4,19 @@ import bcrypt, { hash } from "bcrypt"
 import jwt from "jsonwebtoken"
 import dotenv from"dotenv"
 import crypto from "crypto"
+//now there is no need to store the path as the file
+// is not stored in localdisk we can store public  id
 dotenv.config()
 const userSchema =new Schema({
 
     avatar:{
         type:{
             url:String,
-            localPath:String,
+            
         },
         default:{
             url:``,
-            localPath:"",
+            
             // local path will be empty because there is no localpath when there is no image
 
         }
@@ -88,6 +90,7 @@ if(!this.isModified("password")) return  ;
 userSchema.methods.isPasswordCorrect=async function(password){
   return  await bcrypt.compare(password,this.password)//
   /**
+   * //but when i will call this will return a promise as await toh ahi but async vapis use wrap krdega promise mai
    this.password mean password stored in mongoDb
    mongodb store hashed password
    bcrypt internally perform the same hash rules on the password provided by the user
@@ -128,7 +131,7 @@ const unhashedtoken=crypto.randomBytes(20).toString("hex")
 const hashedtoken=crypto.createHash("sha256")
 .update(unhashedtoken)
 .digest("hex")
-
+ 
 // expiry bhi decide krni hogi
 const tokenexpiry=Date.now()+20*60*1000//20mins
 return {unhashedtoken,hashedtoken,tokenexpiry};

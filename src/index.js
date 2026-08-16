@@ -11,7 +11,7 @@ import { DBconnect } from "./db/db.js";
 
  */
 
-  dotenv.config({
+  dotenv.config({ 
     path:"./.env"
   });
 // i only want to listen once it connected to db
@@ -19,9 +19,7 @@ import { DBconnect } from "./db/db.js";
 
 const port=process.env.PORT || 3000
 
-app.listen(port,()=>{
-  console.log("listening at the port ",port);
-})
+
 
 DBconnect()
 .then(()=>

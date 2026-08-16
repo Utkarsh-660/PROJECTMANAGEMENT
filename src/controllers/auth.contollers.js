@@ -6,7 +6,8 @@ import {asynchandler} from "../utils/async_handler.js"
 import { sendemail } from "../utils/mailgen.js";
 import {userverificationemailgen,forgetpasswordemailgen} from "../utils/mailgen.js"
 import jwt from "jsonwebtoken"
-
+import crypto from "crypto"
+import uploadBufferToCloudinary from "../utils/cloudinary.js"
 const generateAccessAndRefreshTokens=async(userId)=>{
    try{
    const user=await User.findById(userId);
@@ -34,23 +35,42 @@ await user.save({validateBeforeSave:false})//code wait until SAve in DB
 const registeruser=asynchandler(async(req,res)=>{
 
 const {email,username,password}=req.body
-console.log("REQ BODY:", req.body);
-  console.log("EMAIL:", email);
-  console.log("USERNAME:", username);
 
-
- const existuser= await User.findOne({
+   const existuser= await User.findOne({
     $or:[{username},{email}]
  })
  if(existuser){
    throw new ApiError(409,"User already exist with same email or username",[]);
  }
+
+  const file=req.file
+  console.log(file.buffer)
+  if(!file){
+   throw new ApiError(400,"avatar is not received")
+
+  }
+  /*const uploaded=await uploadOnCloudinary(file.path);
+  console.log(uploaded);
+
+ 
+*/
+//ab file hai toh uskaa buffer hoga multer se file.buffer pass krdena cloudinary pe
+const result=await uploadBufferToCloudinary(file.buffer,"avatars")
+const avatarUrl=result.secure_url;
+
+
 const user=await User.create({
    email,
    password,
    username,
-   isEmailverified:false
+   isEmailverified:false,
+   avatar:{
+      url:avatarUrl,
+      
+   }
 })
+
+
 /*
 User.create({})
 simply combined hai 
@@ -73,10 +93,12 @@ await sendemail({
    email:user?.email,
    subject:"Please verify",
    mailgencontent: userverificationemailgen(user.username,
-`${req.protocol}://${req.get("host")}/api/v1/users/verify-email/${unhashedtoken}`
+`${req.protocol}://${req.get("host")}/api/v1/auth/verify-email/${unhashedtoken}`
    ),
 
 });
+
+
 const createduser=await User.findById(user._id).select(
   "-password -refreshTokens -emailverificationtoken -emailverificationexpiry" 
 );
@@ -110,7 +132,8 @@ const existuser=await User.findOne({email})
 if(!existuser){
 throw new ApiError(404,"User does not exist , Please register",[])
 }
-const isMatch=await existuser.isPasswordCorrect(password);
+const isMatch=await existuser.isPasswordCorrect(password);// the function i called voh ek promise return krega
+// so used await  Promise<True,False> await unwrap krega usko
 if(!isMatch){
    throw new ApiError(400,"Password is wrong , Please enter correct password",[])
 }
@@ -124,13 +147,15 @@ to get the resolved value we use await
  */
 //now we have to send back to user
 const LoggedIn=await User.findById(existuser._id).select(
-   "-email -password -emailverificationtoken -emialverificationexpiry -refreshTokens")
+   " -password -emailverificationtoken -emialverificationexpiry -refreshTokens")
    const options={
       httpOnly:true,
       secure:true,
       sameSite:"strict"
    }
-return res.cookie("accesstoken",accessToken,options).status(200).json(new Apiresponse(200,{
+return res.cookie("accesstoken",accessToken,options)
+.cookie("refreshtoken",refreshToken,options)
+.status(200).json(new Apiresponse(200,{
 user:LoggedIn,
 accesstoken:accessToken,
 refreshtoken:refreshToken,
@@ -147,7 +172,7 @@ refreshtoken:refreshToken,
 const LogOut=asynchandler(async(req,res)=>{
   const id =req.user._id
   await User.findByIdAndUpdate(id,{
-   $set:{
+   $unset:{
       refreshTokens:""// refreshtoken ko empty kr diya
    }
  },{
@@ -174,25 +199,25 @@ return res.status(200)
 
 })
 const ChangePassword=asynchandler(async(req,res)=>{
-   const {newpassword,oldpassword}=req.body
-   if(!oldpassword || !newpassword){
+   const {newPassword,oldPassword}=req.body
+   if(!oldPassword || !newPassword){
       throw new ApiError(400,"ALL FIELD ARE REQUIRED");
 
    }
-   const user=User.findById(req.user.id)
+   const user=await User.findById(req.user._id)
    //we have to compare the whole password first
-   const IsCorrectPass=await user.isPasswordCorrect(oldpassword)
+   const IsCorrectPass=await user.isPasswordCorrect(oldPassword)
    if(!IsCorrectPass){
       throw new ApiError(400,"Old Password is Incorrect",[])
 
    }
    //but if is correct
    //so
-   user.oldpassword=newpassword
+   user.password=newPassword
    await user.save({validateBeforeSave:false})
    //now i have to send a response to the user
    return res.status(200)
-   .json(new Apiresponse(200,"Password Successfully Changed"));
+   .json(new Apiresponse(200,`Password Successfully Changed from ${oldPassword} to ${newPassword}`));
   
 })
 const VerifyEmail=asynchandler(async(req,res)=>{
@@ -201,14 +226,16 @@ if(!VerificationToken){
    throw new ApiError(400,"Email verification Token is missing")
 
 }
+console.log(VerificationToken)
 //so once we hvae the token we have t oencrypt it again
 const hashtoken=crypto.createHash("sha256")
 .update(VerificationToken)
 .digest('hex');
 
-const user=await User.findOne({emailverificationtoken:hashtoken,tokenexpiry:{$gt:Date.now()}})
-if(!Verify){
-   throw new ApiError("Verification token does not match ")
+const user=await User.findOne({emailverificationtoken:hashtoken,emailverificationexpiry:{$gt:Date.now()}})
+if(!user){
+   console.log(user)
+   throw new ApiError(400,"Verification token does not match ")
 }
 /**
 You don’t need user id first.
@@ -231,7 +258,7 @@ const resendEmailVerification=asynchandler(async(req,res)=>{
    throw new ApiError(401,"Unauthorized request || please LOgin")
 
   }
-  const {unhashedtoken,hashedtoken,tokenexpiry}=generatetemporarytokens()
+  const {unhashedtoken,hashedtoken,tokenexpiry}=user.generatetemporarytokens()
   user.emailverificationexpiry=tokenexpiry
   user.emailverificationtoken=hashedtoken
   await user.save({validateBeforeSave:false})
@@ -240,27 +267,30 @@ const resendEmailVerification=asynchandler(async(req,res)=>{
    email:user.email,
    subject:"Please Verfiy",
    mailgencontent:userverificationemailgen(user.username,
-      `${req.protocol}://${req.get("host")}/api/v1/users/verify-email/${unhashedtoken}`
+      `${req.protocol}://${req.get("host")}/api/v1/auth/verify-email/${unhashedtoken}`
    )
 
   })
-req.status(200).
+res.status(200).
 json(new Apiresponse(200,{},"mail has been sent to you r ID"))
 })
 const refreshAccessToken=asynchandler(async(req,res)=>{
-   const incomingRefreshToken=req.cookies.refreshTokens ||req.body
+   const incomingRefreshToken=req.cookies.refreshtoken ||req.body["refreshToken"]
+   console.log(req.cookies)
+   console.log(req.body)
+   console.log(incomingRefreshToken)
    if(!incomingRefreshToken){
       throw new ApiError(401,"unauthorized access");
 
    }
 try {
-  const decodedtoken= jwt.verify(incomingRefreshToken,process.env.REFRESH_TOKEN_EXPIRY)
+  const decodedtoken= jwt.verify(incomingRefreshToken,process.env.REFRESH_TOKEN_SECRET)
  const user=await User.findById(decodedtoken?._id)
  if(!user){
    throw new ApiError(401,"hew");
  }
  //now i have to check ki joh token aaya hai voh joh DB mai hai match krte hai ki nhi
- if(incomingRefreshToken!==user.refreshAccessToken)
+ if(incomingRefreshToken!==user.refreshTokens)
    {
       throw new ApiError(401,"Unauthorized Access");
   }
@@ -272,14 +302,15 @@ const options={
    httpOnly:true,
    secure:true
 }
-res.status(200)
-.json(200,{accessToken,refreshToken:newRefreshToken},"Access token refreshed")
-.cookies("accesstoken",accessToken,options)
-.cookies("refreshToken",refreshToken,options)
+res.cookie("accessToken",accessToken,options)
+.cookie("refreshToken",newRefreshToken,options)
+.status(200)
+.json(new Apiresponse(200,{accessToken,refreshToken:newRefreshToken},"Access token refreshed"))
+
 
 
 } catch (error) {
-   throw new ApiError(401,err?.message || "Invalid refresh token")
+   throw new ApiError(401,error?.message || "Invalid refresh token")
    
 }
 })
@@ -291,33 +322,69 @@ const forgotPasswordRequest=asynchandler(async(req,res)=>{
 
    }
    // agr exsit krta hai toh hme ek link bhejna hoga email pe 
-   const {hashedtoken,unhashedtoken,tokenexpiry}=generatetemporarytokens()
+   const {hashedtoken,unhashedtoken,tokenexpiry}=user.generatetemporarytokens()
    user.forgotPasswordtoken=hashedtoken
    user.forgotPasswordExpiry=tokenexpiry
   await user.save({validateBeforeSave:false})
   await sendemail({
       email:user.email,
       subject:"Forgot password email",
-      mailgencontent:forgetpasswordemailgen(user.username,req.)
+      mailgencontent:forgetpasswordemailgen(user.username,`${process.env.FORGOT_PASSWORD_REDIRECT_URL}/${
+         unhashedtoken}`)
    })
+   console.log(unhashedtoken);
+   
    return res.status(200)
    .json(new Apiresponse(200,"Password recovery Email is send to your email"))
 })
-const resetPassword=asynchandler(async(req,res)=>{
-   const {token}=req.params
-   const {password}=req.body
+/*const resetPassword=asynchandler(async(req,res)=>{
+   const {resetToken}=req.params
+   const {newpassword}=req.body
    
-   let hashedToken=createHash("sha256")
-   .update(token)
+   let hashedToken=crypto.createHash("sha256")
+   .update(resetToken)
    .digest("hex")
-   const user=User.findOne({forgotPasswordtoken:hashToken,forgotPasswordExpiry:{$gt:Date.now()}})
+   const user=await User.findOne({forgotPasswordtoken:hashedToken,forgotPasswordExpiry:{$gt:Date.now()}})
    if(!user){
-      throw newApiError(401,)
+      throw new ApiError(401,"User does not exist")
    }
-user.password=password
+user.password=newpassword
 user.forgetPasswordtoken=undefined
 user.forgotPasswordExpiry=undefined
 await user.save({validateBeforeSave:false})
+return res.status(200)
+.json(new Apiresponse(200,{},"Password reset Successfylly"))
 })
-export {registeruser,login,LogOut,CurrentUser,ChangePassword,VerifyEmail,
+*/
+const resetPassword = asynchandler(async (req, res) => {
+   const { resetToken } = req.params;
+   const { newPassword } = req.body;
+console.log(resetToken,"HELLO")
+   if (!resetToken) {
+      throw new ApiError(400, "Reset token missing");
+   }
+
+   const hashedToken = crypto
+      .createHash("sha256")
+      .update(resetToken)
+      .digest("hex");
+
+   const user = await User.findOne({
+      forgotPasswordtoken: hashedToken,
+      forgotPasswordExpiry: { $gt: Date.now() }
+   });
+   if (!user) {
+      throw new ApiError(400, "Invalid or expired token");
+   }
+
+   user.password = newPassword;
+   user.forgotPasswordtoken = undefined;
+   user.forgotPasswordExpiry = undefined;
+
+   await user.save({ validateBeforeSave: false });
+
+   return res.status(200).json(new Apiresponse(200, {}, "Password reset successful"));
+});
+
+export {registeruser,login,LogOut,resetPassword,CurrentUser,ChangePassword,VerifyEmail,
    resendEmailVerification,refreshAccessToken,forgotPasswordRequest};

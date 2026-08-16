@@ -23,14 +23,18 @@ cors take an object
 app.use(cors({
     origin:process.env.CORS_ORIGIN?.split(",") ||"http://localhost:5173",
     credentials:true,
-    methods:["GET","POST","PATCH","PUT","DELETE"]
+    methods:["GET","POST","PATCH","PUT","DELETE"],
+    allowedHeaders:["Content-Type","Authorization"]
 
 }))
 
 import healthcheck_router from "./routes/healthcheck_router.js"
 import authRouter from "./routes/auth_router.js"
-
+import projectRouter from "./routes/project_router.js"
+import taskRouter from "./routes/task_routes.js"
 app.use("/api/v1/auth",authRouter)
+app.use("/api/v1/projects",projectRouter)
+app.use("/api/v1/tasks",taskRouter)
 app.use("/api/v1/healthcheck",healthcheck_router)
 app.get("/",(req,res)=>
 {

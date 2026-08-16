@@ -7,3 +7,16 @@ const healthcheck=asynchandler(async(req,res,next)=>{
     .json(new Apiresponse(200 ,{},"server is still running"))
 })
 export {healthcheck}
+
+//const healthcheck=async(req,res)=>{
+  /*  try{
+        await
+        return res.status(200)
+        .json(new Apiresponse(200,{},"Server is working"))
+    }
+    catch(error){
+        return next(error)
+
+    }
+}
+    */

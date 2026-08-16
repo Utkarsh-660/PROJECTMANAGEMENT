@@ -11,7 +11,9 @@ let extractederrors=[]
 errors.array().map((err)=>{
     //directly error bhi push krte but hme path bhi chaiye aur mes
     //so hm log ek object push kr de rhe
-    extractederrors.push({[err.path]:err.message})
+    extractederrors.push({[err.path]:err.msg})
 })
+console.log(extractederrors)
 throw new ApiError(422,"received data is not valid",extractederrors)
 };
+

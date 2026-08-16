@@ -11,3 +11,6 @@ const asynchandler=(requesthandler)=>{
     }
 }
 export {asynchandler}
+//
+// Outer function runs first → wo inner function ko call karta hai → 
+// inner function ka result Promise me wrap hota hai → error aaye toh outer handle karta hai
