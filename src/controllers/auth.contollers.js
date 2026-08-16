@@ -52,7 +52,7 @@ const {email,username,password}=req.body
   
 
  
-*/
+
 
 const result=await uploadBufferToCloudinary(file.buffer,"avatars")
 const avatarUrl=result.secure_url;
